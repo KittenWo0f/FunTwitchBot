@@ -9,7 +9,7 @@ from twitchio.ext import commands
 from bot import config
 from bot.components.base import BaseComponent, whitelisted
 from bot.data.some_data import byes, custom_copypast_cmd, hellos
-from bot.text_utils import first_token
+from bot.text_utils import first_token, keywords
 
 
 class ChatComponent(BaseComponent):
@@ -35,7 +35,10 @@ class ChatComponent(BaseComponent):
         elif word in byes:
             await bot.say(broadcaster, random.choice(byes), reply_to=payload.id)
         elif f"@{bot.bot_login}" in text.lower():
-            reply = await bot.db.random_message_of_ogey_or_streamer(int(broadcaster.id))
+            cid = int(broadcaster.id)
+            words = keywords(text, exclude={bot.bot_login})
+            reply = (await bot.db.related_message(cid, words, bot.bot_login)
+                    or await bot.db.random_message_of_ogey_or_streamer(cid))
             await bot.say(broadcaster, reply or "Сообщений пока нет", reply_to=payload.id)
         elif payload.chatter.name == "moobot":
             await bot.say(broadcaster, "Мубот соси", reply_to=payload.id)

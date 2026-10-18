@@ -1,6 +1,8 @@
 """Чистые функции работы с текстом и числами (без I/O)."""
 from __future__ import annotations
 
+from typing import Iterable
+
 import re
 
 from bot.data.regex_tests import REGEX_SPEC_SYMB_RULE_TEST, SPEC_SYMBOLS
@@ -8,6 +10,9 @@ from bot.data.regex_tests import REGEX_SPEC_SYMB_RULE_TEST, SPEC_SYMBOLS
 _ARGS_RE = re.compile(REGEX_SPEC_SYMB_RULE_TEST, re.IGNORECASE)
 _SPEC_SET = frozenset(SPEC_SYMBOLS)
 _SPLIT_RE = re.compile(r",|!|;|\.|\?")
+_WORD_RE = re.compile(r"[а-яёa-z0-9]{3,}", re.IGNORECASE)
+_STOP = frozenset("""это как что вот так для его все она они был была были ещё уже
+тебя тебе меня мне ты вы мы или если когда чтобы тут там нет да ну""".split())
 
 CHAT_LIMIT = 250  # безопасный лимит длины одного сообщения в Twitch (макс. 500)
 
@@ -73,3 +78,9 @@ def value_by_threshold(table: dict[int, str], value: int) -> str | None:
         if value <= limit:
             return result
     return None
+
+def keywords(text: str, exclude: Iterable[str] = (), limit: int = 6) -> list[str]:
+    """Значимые слова сообщения; длинные слова информативнее, поэтому идут первыми."""
+    skip = _STOP | set(exclude)
+    words = dict.fromkeys(w.lower() for w in _WORD_RE.findall(text) if w.lower() not in skip)
+    return sorted(words, key=len, reverse=True)[:limit]

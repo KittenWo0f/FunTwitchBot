@@ -275,6 +275,32 @@ class Database:
             SELECT u.display_name, COUNT(*) AS cnt FROM neighbors n JOIN users u ON u.id = n.neighbor
             GROUP BY u.id, u.display_name ORDER BY cnt DESC LIMIT 1""", {"ch": channel_id, "u": user_id})
         return (row[0], int(row[1])) if row else None
+    
+    async def related_message(self, channel_id: int, words: list[str], bot_login: str,
+                          pool_size: int = 10, exclude: Sequence[str] = ()) -> str | None:
+        if not words:
+            return None
+        row = await self._run(self._fetchone, """
+            WITH q AS (SELECT to_tsquery('russian', %(q)s) AS tsq),
+                target AS (SELECT COALESCE(
+                    (SELECT id FROM ogeyofday_history WHERE channel_id = %(ch)s ORDER BY date DESC LIMIT 1),
+                    %(ch)s) AS id)
+            SELECT message FROM (
+                SELECT m.message
+                FROM messages m, q, target t
+                WHERE m.channel_id = %(ch)s
+                AND m.message IS NOT NULL
+                AND left(m.message, 1) <> '!'
+                AND m.message !~* %(me)s
+                AND NOT (m.message = ANY(%(ex)s))
+                AND to_tsvector('russian', m.message) @@ q.tsq
+                ORDER BY ts_rank(to_tsvector('russian', m.message), q.tsq)
+                        + (m.author_id = t.id)::int * 0.1 DESC
+                LIMIT %(n)s) top
+            ORDER BY random() LIMIT 1""",
+            {"q": " | ".join(words), "ch": channel_id, "me": re.escape("@" + bot_login),
+            "n": pool_size, "ex": list(exclude)})
+        return row[0] if row else None
 
     # ---------- бэкап ----------
     async def backup(self, backup_dir: str, compress_level: int = 0) -> tuple[str | None, str]:
