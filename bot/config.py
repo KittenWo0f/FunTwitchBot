@@ -33,8 +33,8 @@ DB_PASSWORD: str = _s.DB_PASSWORD
 TELEGRAM_BOT_TOKEN: str = getattr(_s, "TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_ADMIN_CHAT_ID: int = getattr(_s, "TELEGRAM_ADMIN_CHAT_ID", 0)
 OPENWEATHER_API_KEY: str = getattr(_s, "OPENWEATHER_API_KEY", "")
-OPENROUTER_API_KEY: str = getattr(_s, "OPENROUTER_API_KEY", "")
-OPENROUTER_MODEL: str = getattr(_s, "OPENROUTER_MODEL", "openai/gpt-oss-120b:free")
+OLLAMA_API_KEY: str = getattr(_s, "OLLAMA_API_KEY", "")
+OLLAMA_MODEL: str = getattr(_s, "OLLAMA_MODEL", "gpt-oss:120b")
 
 # --- Информационные команды: {имя_команды: {канал: сообщение}} ---
 INFO_MESSAGES: dict[str, dict[str, str]] = {
