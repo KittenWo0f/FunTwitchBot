@@ -29,8 +29,11 @@ def main() -> None:
     notifier = TelegramAdminNotifier(config.TELEGRAM_BOT_TOKEN, config.TELEGRAM_ADMIN_CHAT_ID)
     bot = TwitchBot(db, notifier)
     # with_adapter=False: не поднимаем локальный OAuth-сервер (бот работает на headless RPi,
-    # токены берутся из bot_settings.py и дальше автоматически обновляются/сохраняются)
-    bot.run(with_adapter=False)
+    # токены берутся из bot_settings.py и дальше автоматически обновляются/сохраняются).
+    # run_forever вместо run(): при обрыве соединения бот автоматически поднимается
+    # обратно с экспоненциальной задержкой (5с .. 5мин) — ручной перезапуск не нужен.
+    bot.run_forever(with_adapter=False)
+    db.close()
 
 
 if __name__ == "__main__":

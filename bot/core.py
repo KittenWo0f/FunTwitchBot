@@ -28,6 +28,10 @@ log = logging.getLogger(__name__)
 _ONLINE_TTL = 30.0  # сек: кэш статуса стрима, чтобы не дёргать API на каждую команду
 
 
+_RECONNECT_DELAY_START = 5.0    # сек: первая пауза перед переподключением
+_RECONNECT_DELAY_MAX = 300.0    # сек: максимальная пауза (экспоненциальный рост до этого предела)
+
+
 class TwitchBot(commands.Bot):
     def __init__(self, db: Database, notifier: TelegramAdminNotifier) -> None:
         super().__init__(
@@ -44,11 +48,55 @@ class TwitchBot(commands.Bot):
         self.channels: dict[str, str] = {}        # login -> broadcaster id
         self.muted_channels: set[str] = set()     # каналы, где команды отключены (!отбой)
         self._online_cache: dict[str, tuple[float, bool]] = {}
+        self._components_added = False            # компоненты добавляем один раз за процесс
+        self._manual_stop = False                 # True при штатном завершении (не реконнектимся)
+
+    # ---------- отказоустойчивость ----------
+    def run_forever(self, *, with_adapter: bool = True) -> None:
+        """Запуск бота с автоматическим переподключением.
+
+        В отличие от Bot.run(), который завершается при первой же ошибке/разрыве,
+        этот метод поднимает бота заново с экспоненциальной задержкой. Используется,
+        когда systemd/другой супервизор недоступен; перезапуск больше не требуется.
+        """
+        delay = _RECONNECT_DELAY_START
+        attempt = 0
+        while not self._manual_stop:
+            try:
+                # при разрыве Bot.run() завершается (или падает с исключением) —
+                # просто повторяем запуск; setup_hook заново подключается и оформляет подписки
+                super().run(with_adapter=with_adapter)
+            except KeyboardInterrupt:
+                break
+            except Exception:
+                log.exception("Бот упал с исключением")
+            if self._manual_stop:
+                break
+            attempt += 1
+            logging.critical("Бот остановлен (попытка %d), перезапуск через %.0f сек", attempt, delay)
+            self._notify_async(f"⚠️ Бот отвалился (попытка {attempt}). Перезапуск через {delay:.0f} сек.")
+            time.sleep(delay)
+            delay = min(delay * 2, _RECONNECT_DELAY_MAX)
+
+    def stop(self) -> None:
+        """Штатное завершение без последующего переподключения (вызывать из event loop)."""
+        self._manual_stop = True
+        asyncio.create_task(super().close())
+
+    def _notify_async(self, text: str) -> None:
+        """Уведомление админу из синхронного контекста (между перезапусками)."""
+        try:
+            asyncio.run(self.notifier.send_message(text))
+        except Exception:
+            log.exception("Не удалось отправить уведомление в Telegram")
 
     # ---------- запуск ----------
     async def setup_hook(self) -> None:
-        self.session = aiohttp.ClientSession()
-        await asyncio.to_thread(self.db.connect)
+        # Вызывается twitchio при каждом login, то есть и после каждого переподключения.
+        if self.session is None or self.session.closed:
+            self.session = aiohttp.ClientSession()
+        if not await asyncio.to_thread(self.db.connect):
+            log.warning("Не удалось подключиться к БД при запуске — будут работать функции без БД")
 
         # Токены: файл .tio.tokens.json содержит самые свежие (после автообновления),
         # поэтому токены из настроек добавляем только при первом запуске.
@@ -63,10 +111,14 @@ class TwitchBot(commands.Bot):
         for missing in set(config.INITIAL_CHANNELS) - set(self.channels):
             log.warning("Канал %s не найден", missing)
 
-        # Компоненты (импорт здесь — чтобы избежать циклических импортов)
-        from bot.components import ALL_COMPONENTS
-        for cls in ALL_COMPONENTS:
-            await self.add_component(cls(self))
+        # Компоненты (импорт здесь — чтобы избежать циклических импортов).
+        # Добавляем только один раз: Bot не удаляет компоненты при close,
+        # повторное add_component при реконнекте вызвало бы дублирование обработчиков.
+        if not self._components_added:
+            from bot.components import ALL_COMPONENTS
+            for cls in ALL_COMPONENTS:
+                await self.add_component(cls(self))
+            self._components_added = True
 
         for user in users:
             await self.subscribe_websocket(
@@ -79,7 +131,10 @@ class TwitchBot(commands.Bot):
     async def close(self, **options) -> None:
         if self.session:
             await self.session.close()
-        self.db.close()
+            self.session = None
+        # БД не закрываем: экземпляр переживает переподключения. При обрыве соединения
+        # с PostgreSQL Database сам пересоздаёт пул (см. _cursor в bot/db/repository.py),
+        # а connect() при реконнеке не должен плодить лишние пулы.
         await super().close(**options)
 
     # ---------- обработка сообщений ----------
