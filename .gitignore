@@ -43,3 +43,7 @@ different_tests.py
 db_backups/
 .continue
 .tio.tokens.json
+
+# runtime files (watchdog heartbeat)
+bot_heartbeat.json
+bot_heartbeat.json.tmp
