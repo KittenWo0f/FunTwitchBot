@@ -25,6 +25,9 @@ User=__USER__
 WorkingDirectory=__WORKDIR__
 Environment="WATCHDOG_PYTHON=__PYTHON__"
 Environment="WATCHDOG_HEARTBEAT_FILE=__HEARTBEAT__"
+# Бот и сторож должны смотреть в ОДИН файл: бот пишет heartbeat по BOT_HEARTBEAT_FILE,
+# сторож читает по WATCHDOG_HEARTBEAT_FILE (оба подставляет install-service.sh).
+Environment="BOT_HEARTBEAT_FILE=__HEARTBEAT__"
 Environment="WATCHDOG_CHECK_INTERVAL=30"
 Environment="WATCHDOG_STALE_AFTER=180"
 ExecStart=__PYTHON__ __WORKDIR__/watchdog.py
