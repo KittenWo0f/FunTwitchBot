@@ -9,6 +9,23 @@ cp bot_settings.py.sample bot_settings.py   # заполнить
 python main.py
 ```
 
+## Сторож (watchdog)
+`watchdog.py` — локальная служба-супервизор: проверяет, что бот жив, и перезапускает его,
+если процесс умер или завис (перестал обновлять heartbeat).
+
+* Бот каждые 30 сек пишет `bot_heartbeat.json` (`pid,unix-время`) — см. `_heartbeat_routine` в `bot/core.py`.
+* Сторож раз в 30 сек читает файл: мёртвый PID или устаревшая метка (>180 сек) →
+  убивает старое дерево процессов и запускает `python main.py`; логи — `logs/watchdog.log`, `logs/bot.out`.
+* Защита от «цикла смерти»: не более 5 перезапусков за 10 минут, иначе пауза 5 минут.
+
+```
+python watchdog.py    # поднял сторожа, тот сам запустил бота
+```
+
+Для Raspberry Pi — готовый юнит systemd (скопировать, поправить пути, `systemctl enable --now twitch-watchdog`):
+`systemd/twitch-watchdog.service`. Настройки — переменные окружения `WATCHDOG_*`
+(интервалы, путь heartbeat), на стороне бота — `BOT_HEARTBEAT_FILE`, `BOT_HEARTBEAT_INTERVAL`.
+
 ## Структура
 ```
 main.py                     точка входа, логирование

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import time
 
 import aiohttp
@@ -30,6 +31,12 @@ _ONLINE_TTL = 30.0  # сек: кэш статуса стрима, чтобы н�
 
 _RECONNECT_DELAY_START = 5.0    # сек: первая пауза перед переподключением
 _RECONNECT_DELAY_MAX = 300.0    # сек: максимальная пауза (экспоненциальный рост до этого предела)
+
+# Heartbeat для внешнего сторожа (watchdog.py): живой event loop обновляет файл
+# каждые HEARTBEAT_INTERVAL секунд. Если метка устарела — процесс завис и сторож
+# перезапустит службу. Путь/интервал можно переопределить переменными окружения.
+HEARTBEAT_FILE = os.environ.get("BOT_HEARTBEAT_FILE", "bot_heartbeat.json")
+HEARTBEAT_INTERVAL = float(os.environ.get("BOT_HEARTBEAT_INTERVAL", "30"))
 
 
 class TwitchBot(commands.Bot):
@@ -125,10 +132,40 @@ class TwitchBot(commands.Bot):
                 eventsub.ChatMessageSubscription(broadcaster_user_id=user.id, user_id=self.bot_id))
             log.info("Подписка на чат %s оформлена", user.name)
 
+    async def _heartbeat_routine(self) -> None:
+        """Каждые HEARTBEAT_INTERVAL сек записывать «я жив» в heartbeat-файл."""
+        while True:
+            try:
+                tmp = f"{HEARTBEAT_FILE}.tmp"
+                with open(tmp, "w", encoding="utf-8") as f:
+                    f.write(f"{os.getpid()},{time.time()}")
+                os.replace(tmp, HEARTBEAT_FILE)   # атомарно, чтобы сторож не прочитал полфайла
+            except OSError:
+                log.exception("Не удалось записать heartbeat-файл %s", HEARTBEAT_FILE)
+            await asyncio.sleep(HEARTBEAT_INTERVAL)
+
     async def event_ready(self) -> None:
         log.warning("Бот запущен как %s (id=%s), каналы: %s", self.bot_login, self.bot_id, ", ".join(self.channels))
 
+    async def _setup(self) -> None:
+        # TwitchIO вызывает setup_hook только из login(), а login() при повторных
+        # запусках одного и того же экземпляра пропускается (флаг _login_called).
+        # Поэтому heartbeat поднимаем здесь — _setup вызывается на каждом старте/
+        # переподключении, и задача переживает reconnect.
+        await super()._setup()
+        if getattr(self, "_heartbeat_task", None) is None or self._heartbeat_task.done():
+            self._heartbeat_task = asyncio.create_task(self._heartbeat_routine())
+
     async def close(self, **options) -> None:
+        # Останавливаем heartbeat, чтобы сторож не видел «живую» метку от мёртвого процесса
+        task = getattr(self, "_heartbeat_task", None)
+        if task is not None and not task.done():
+            task.cancel()
+            self._heartbeat_task = None
+        try:
+            os.remove(HEARTBEAT_FILE)
+        except OSError:
+            pass
         if self.session:
             await self.session.close()
             self.session = None

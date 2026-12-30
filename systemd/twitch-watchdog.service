@@ -1,0 +1,31 @@
+# Установка (от root, поправив пути под свой venv/пользователя):
+#   sudo cp systemd/*.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now twitch-watchdog.service
+#
+# Сторож сам запускает main.py и перезапускает его, если heartbeat устарел
+# или процесс умер. Сам сторож переживает рестарты благодаря Restart=always,
+# а после перезагрузки Raspberry Pi поднимается автоматически (WantedBy=multi-user.target).
+
+[Unit]
+Description=Twitch chat bot watchdog (restarts the bot when it hangs or dies)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Пользователь и пути под ваш сервер:
+User=pi
+WorkingDirectory=/home/pi/twitch-bot
+Environment="WATCHDOG_PYTHON=/home/pi/twitch-bot/.venv/bin/python"
+Environment="WATCHDOG_HEARTBEAT_FILE=/home/pi/twitch-bot/bot_heartbeat.json"
+Environment="WATCHDOG_CHECK_INTERVAL=30"
+Environment="WATCHDOG_STALE_AFTER=180"
+ExecStart=/home/pi/twitch-bot/.venv/bin/python /home/pi/twitch-bot/watchdog.py
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
