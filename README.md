@@ -22,8 +22,16 @@ python main.py
 python watchdog.py    # поднял сторожа, тот сам запустил бота
 ```
 
-Для Raspberry Pi — готовый юнит systemd (скопировать, поправить пути, `systemctl enable --now twitch-watchdog`):
-`systemd/twitch-watchdog.service`. Настройки — переменные окружения `WATCHDOG_*`
+Для Raspberry Pi — готовый юнит systemd и скрипты регистрации/разрегистрации службы:
+
+```
+sudo ./systemd/install-service.sh      # регистрация: установит юнит, включит автозапуск и запустит
+sudo ./systemd/uninstall-service.sh    # разрегистрация: остановит, выключит и удалит юнит
+```
+
+По умолчанию пути берутся из каталога проекта (пользователь `pi`, `.venv` внутри него);
+переопределяются переменными окружения: `SERVICE_USER`, `SERVICE_WORKDIR`, `SERVICE_PYTHON`,
+`SERVICE_HEARTBEAT`, `SERVICE_UNIT_NAME`. Настройки сторожа — переменные окружения `WATCHDOG_*`
 (интервалы, путь heartbeat), на стороне бота — `BOT_HEARTBEAT_FILE`, `BOT_HEARTBEAT_INTERVAL`.
 
 ## Структура
