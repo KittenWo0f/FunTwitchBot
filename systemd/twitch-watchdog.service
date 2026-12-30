@@ -1,5 +1,10 @@
-# Установка (от root, поправив пути под свой venv/пользователя):
-#   sudo cp systemd/*.service /etc/systemd/system/
+# Установка — через скрипт регистрации (он подставит пути вместо __ШАБЛОНОВ__):
+#   sudo ./systemd/install-service.sh
+# Удаление службы:
+#   sudo ./systemd/uninstall-service.sh
+#
+# Вручную (без скрипта) можно скопировать файл, заменив плейсхолдеры на свои пути:
+#   sudo cp systemd/twitch-watchdog.service /etc/systemd/system/   # + правка путей
 #   sudo systemctl daemon-reload
 #   sudo systemctl enable --now twitch-watchdog.service
 #
@@ -14,14 +19,18 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-# Пользователь и пути под ваш сервер:
-User=pi
-WorkingDirectory=/home/pi/twitch-bot
-Environment="WATCHDOG_PYTHON=/home/pi/twitch-bot/.venv/bin/python"
-Environment="WATCHDOG_HEARTBEAT_FILE=/home/pi/twitch-bot/bot_heartbeat.json"
+# Пути подставляет install-service.sh (плейсхолдеры __USER__, __WORKDIR__, __PYTHON__, __HEARTBEAT__).
+# При ручной установке замените их на свои значения.
+User=__USER__
+WorkingDirectory=__WORKDIR__
+Environment="WATCHDOG_PYTHON=__PYTHON__"
+Environment="WATCHDOG_HEARTBEAT_FILE=__HEARTBEAT__"
+# Бот и сторож должны смотреть в ОДИН файл: бот пишет heartbeat по BOT_HEARTBEAT_FILE,
+# сторож читает по WATCHDOG_HEARTBEAT_FILE (оба подставляет install-service.sh).
+Environment="BOT_HEARTBEAT_FILE=__HEARTBEAT__"
 Environment="WATCHDOG_CHECK_INTERVAL=30"
 Environment="WATCHDOG_STALE_AFTER=180"
-ExecStart=/home/pi/twitch-bot/.venv/bin/python /home/pi/twitch-bot/watchdog.py
+ExecStart=__PYTHON__ __WORKDIR__/watchdog.py
 Restart=always
 RestartSec=10
 StandardOutput=journal
